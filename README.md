@@ -1,6 +1,6 @@
-# RAG AI Chatbot with CRM (n8n + Gemini + Pinecone + HubSpot + MCP)
+# RAG AI Chatbot with CRM (n8n + Gemini + Pinecone + HubSpot + MCP + Framer)
 
-A website chatbot that answers from a company's own PDFs, saves leads in HubSpot and alerts the team on Telegram. The owner can also search the same documents from Claude through an MCP server. Built as 11 connected n8n workflows for a demo heating and cooling company, BrightNest.
+A website chatbot that answers from a company's own PDFs, saves leads in HubSpot and alerts the team on Telegram. The owner can also search the same documents from Claude through an MCP server. Built as 11 connected n8n workflows for a heating and cooling company.
 
 [![Demo of the RAG chatbot](docs/demo-preview.gif)](docs/demo.mp4)
 
