@@ -4,7 +4,7 @@ A website chatbot that answers from a company's own PDFs, saves leads in HubSpot
 
 [![Demo of the RAG chatbot](docs/demo-preview.gif)](docs/demo.mp4)
 
-**[Watch the full demo video](docs/demo.mp4)** (2:23) · **[See the project on Contra](https://contra.com/tanjir_islam_e2rkus05)**
+**[Watch the full demo video](docs/demo.mp4)** (2:23) · **[Read the case study](https://contra.com/p/vLkN2vA6-rag-ai-chatbot-with-crm-or-n8n-ai-agent-pinecone-hub-spot-mcp)**
 
 ![Main chat workflow in n8n](docs/1-rag-chat-assistant.png)
 
@@ -157,4 +157,4 @@ BrightNest Heating & Air is a demo company made for this build. The documents, p
 
 Designed and built by Tanjir I., Framer Expert and n8n automation developer.
 
-[Website](https://tanjir-i.framer.website/) · [Contra](https://contra.com/tanjir_islam_e2rkus05) · [LinkedIn](https://www.linkedin.com/in/tanjir-i-5ab6b6373/)
+[Case study](https://contra.com/p/vLkN2vA6-rag-ai-chatbot-with-crm-or-n8n-ai-agent-pinecone-hub-spot-mcp) · [Website](https://tanjir-i.framer.website/) · [Contra](https://contra.com/tanjir_islam_e2rkus05) · [LinkedIn](https://www.linkedin.com/in/tanjir-i-5ab6b6373/)
