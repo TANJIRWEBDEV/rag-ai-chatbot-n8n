@@ -1,0 +1,408 @@
+{
+  "name": "BrightNest – Change Request",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "current_email"
+            },
+            {
+              "name": "change_type"
+            },
+            {
+              "name": "new_value"
+            },
+            {
+              "name": "last_customer_message"
+            },
+            {
+              "name": "session_id"
+            }
+          ]
+        }
+      },
+      "id": "542e547d-2044-4e63-92c8-ba8705b4e0e5",
+      "name": "When Called by the Chatbot",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst clean = v => String(v ?? '').trim();\n\n// 1. Tidy up\nconst currentEmail = clean(input.current_email).toLowerCase();\nconst type = clean(input.change_type).toLowerCase();\nconst value = clean(input.new_value).replace(/\\s+/g, ' ').slice(0, 100);\nconst said = clean(input.last_customer_message).toLowerCase();\nconst session = clean(input.session_id);\n\nconst stop = (reason, message) => [{ json: { ok: false, reason, message } }];\nconst isEmail = v => /^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(v);\n\n// 2. Is this something we can pass on?\nif (!['name', 'email', 'phone'].includes(type)) {\n  return stop('not_supported', 'Only a name, email or phone change can be sent from the chat. For anything else, the customer can call 512-555-0142.');\n}\nconst missing = [];\nif (!isEmail(currentEmail)) missing.push('the email they used before');\nif (type === 'name' && value.length < 2) missing.push('the new full name');\nif (type === 'email' && !isEmail(value)) missing.push('a valid new email');\nif (type === 'phone' && value.replace(/\\D/g, '').length < 10) missing.push('a valid new phone number with area code');\nif (missing.length) {\n  return stop('missing_info', 'Not sent yet. Ask the customer for: ' + missing.join(', ') + '.');\n}\n\n// 3. Did the customer really say yes?\nconst saidYes = /\\b(yes|yeah|yep|yup|sure|confirm|confirmed|ok|okay|go ahead|send it|please do|correct|sounds good)\\b/.test(said);\nconst hasDoubt = /\\b(no|not|don'?t|wait|instead|actually|but)\\b/.test(said);\nconst looksLikeDetails = /@|\\d{6,}/.test(said);\nif (!saidYes || hasDoubt || looksLikeDetails) {\n  return stop('needs_confirmation', 'Not sent yet. Show a short summary (current email, what changes, new value) and ask: Shall I send this change to our team?');\n}\n\n// 4. All good\nconst safe = v => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nreturn [{ json: {\n  ok: true,\n  current_email: currentEmail,\n  change_type: type,\n  new_value: value,\n  safe_email: safe(currentEmail),\n  safe_value: safe(value),\n  lead_key: ['brightnest', session || 'none'].join('|'),\n} }];"
+      },
+      "id": "140d5bc5-a600-45a3-beb5-9e8708243df1",
+      "name": "Check Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "request-ok",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "552eee8e-5856-4483-b116-30b1f7e9ddda",
+      "name": "Request OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "operation": "search",
+        "limit": 2,
+        "filterGroupsUi": {
+          "filterGroupsValues": [
+            {
+              "filtersUi": {
+                "filterValues": [
+                  {
+                    "propertyName": "email|string",
+                    "value": "={{ $('Check Request').first().json.current_email }}"
+                  }
+                ]
+              }
+            },
+            {
+              "filtersUi": {
+                "filterValues": [
+                  {
+                    "propertyName": "last_submission_id|string",
+                    "value": "={{ $('Check Request').first().json.lead_key }}"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "properties": [
+            "email",
+            "firstname",
+            "last_submission_id"
+          ]
+        }
+      },
+      "id": "e87a65bd-5f97-4cea-a5d9-07de4830b1c4",
+      "name": "Find Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        -96
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const request = $('Check Request').first().json;\nconst found = $input.all().map(i => i.json);\nconst contacts = found.filter(c => c.id);\n\n// The same email comes first, then the contact saved from this chat\nconst contact =\n  contacts.find(c => c.properties?.email === request.current_email) ||\n  contacts.find(c => c.properties?.last_submission_id === request.lead_key);\n\nreturn [{ json: {\n  ...request,\n  contact_id: contact ? String(contact.id) : '',\n  search_failed: found.some(c => c.error),\n} }];"
+      },
+      "id": "adb1de22-3b04-4989-8393-0f5dfdd1fa8d",
+      "name": "Pick Contact",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "has-contact",
+              "leftValue": "={{ $json.contact_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f0292ad7-9ac2-43ca-98b4-d0f450fdc4bc",
+      "name": "Contact Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1120,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "engagement",
+        "type": "task",
+        "dueDate": "={{ $now.plus(1, 'day').set({ hour: 10, minute: 0, second: 0 }).toISO() }}",
+        "metadata": {
+          "body": "=The customer asked in the website chat to change their {{ $('Pick Contact').first().json.change_type }}.<br>Current email: {{ $('Pick Contact').first().json.safe_email }}<br>New {{ $('Pick Contact').first().json.change_type }}: {{ $('Pick Contact').first().json.safe_value }}<br><br>Before you change anything, confirm it with the customer using the OLD phone or email already in HubSpot.",
+          "status": "NOT_STARTED",
+          "subject": "=Check {{ $('Pick Contact').first().json.change_type }} change from website chat"
+        },
+        "additionalFields": {
+          "associations": {
+            "contactIds": "={{ $('Pick Contact').first().json.contact_id }}",
+            "ownerId": "YOUR_HUBSPOT_OWNER_ID"
+          }
+        }
+      },
+      "id": "429f3042-0cd0-4d59-8ea3-c70d68ca6bf2",
+      "name": "Create Task",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        -192
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=✏️ <b>BrightNest: change request</b>\nCustomer email: {{ $('Pick Contact').first().json.safe_email }}\nNew {{ $('Pick Contact').first().json.change_type }}: {{ $('Pick Contact').first().json.safe_value }}\n\n{{ $('Pick Contact').first().json.search_failed ? '⚠️ HubSpot could not be searched. Please check by hand.' : !$('Pick Contact').first().json.contact_id ? '⚠️ No matching contact in HubSpot. No task was created.' : ($('Create Task').first().json.error ? '⚠️ Contact found, but the task could not be created.' : '✅ Task created in HubSpot.') + '\\n<a href=\"https://app.hubspot.com/contacts/YOUR_HUBSPOT_PORTAL_ID/record/0-1/' + $('Pick Contact').first().json.contact_id + '\">Open contact</a>' }}\n\nConfirm with the customer using the OLD phone or email first.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "9bbde53a-99f6-4150-a51d-df90aa8bdf1b",
+      "name": "Alert Team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1568,
+        -96
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "0c96e344-f68f-4722-9183-8797df385501",
+      "name": "Not Sent Yet",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        672,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The team must have received it in at least one place\nconst alerted = $input.first().json.ok === true;\nconst taskSaved = $('Create Task').isExecuted && !$('Create Task').first().json.error;\n\nif (!alerted && !taskSaved) {\n  return [{ json: {\n    ok: false,\n    reason: 'send_failed',\n    message: 'The change request could not be sent because of a technical problem. Apologise and ask the customer to call 512-555-0142.',\n  } }];\n}\n\n// Same words whether or not the email was found, so strangers learn nothing\nreturn [{ json: {\n  ok: true,\n  reason: 'change_request_sent',\n  message: 'The change request was sent to the team. They will check it with the customer before anything is changed. Nothing has been changed yet.',\n} }];"
+      },
+      "id": "06956cb1-98ef-45ce-b9a9-5730c1b93543",
+      "name": "Reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        -96
+      ]
+    },
+    {
+      "id": "1469b9bf-38c1-4ef9-bfa3-447e5b2de679",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -56,
+        -384
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 1. Check the change\nIs the new name, email or phone valid? Did the customer say yes?",
+        "height": 752,
+        "width": 656
+      }
+    },
+    {
+      "id": "19670448-9ec9-41a0-9fdc-62e891f39401",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        616,
+        -384
+      ],
+      "parameters": {
+        "color": 1,
+        "content": "## 2. Find the customer\nLooks in HubSpot by the old email.",
+        "height": 752,
+        "width": 656
+      }
+    },
+    {
+      "id": "95563e70-502f-4e02-a2a4-f12c387bd9be",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1288,
+        -384
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 3. A person makes the change\nThe team gets a HubSpot task and a Telegram alert. The bot never edits customer data itself.",
+        "height": 752,
+        "width": 656
+      }
+    }
+  ],
+  "connections": {
+    "When Called by the Chatbot": {
+      "main": [
+        [
+          {
+            "node": "Check Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Request": {
+      "main": [
+        [
+          {
+            "node": "Request OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request OK?": {
+      "main": [
+        [
+          {
+            "node": "Find Contact",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Sent Yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Contact": {
+      "main": [
+        [
+          {
+            "node": "Pick Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Contact": {
+      "main": [
+        [
+          {
+            "node": "Contact Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contact Found?": {
+      "main": [
+        [
+          {
+            "node": "Create Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Task": {
+      "main": [
+        [
+          {
+            "node": "Alert Team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Team": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

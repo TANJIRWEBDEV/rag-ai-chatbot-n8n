@@ -1,0 +1,610 @@
+{
+  "name": "BrightNest – Load Documents",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "YOUR_DRIVE_FOLDER_ID",
+          "mode": "id",
+          "cachedResultName": "BrightNest Docs"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fd59febb-dcdb-49d2-97da-79d9ed084604",
+      "name": "Google Drive Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        448,
+        0
+      ],
+      "id": "9353ee15-99a4-41e8-83aa-fa70f776e390",
+      "name": "Download PDF"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "brightnest-docs",
+          "mode": "list",
+          "cachedResultName": "brightnest-docs"
+        },
+        "options": {
+          "clearNamespace": false,
+          "pineconeNamespace": "brightnest"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.4,
+      "position": [
+        1792,
+        0
+      ],
+      "id": "40904af7-a48a-483f-abf8-ea822c8a4db8",
+      "name": "Save to Pinecone"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        208
+      ],
+      "id": "9756db4c-ee84-40cf-8555-a1ab3989fe4b",
+      "name": "Embeddings Google Gemini"
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "file_name",
+                "value": "={{ $json.file_name }}"
+              },
+              {
+                "name": "file_id",
+                "value": "={{ $json.file_id }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        2112,
+        144
+      ],
+      "id": "8d9558c6-1af2-48ce-9958-a7f0bd858070",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 150,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        2208,
+        352
+      ],
+      "id": "f02a9ea1-e178-4bb5-9bcc-1faf1b088160",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "is-pdf-mime",
+              "leftValue": "={{ $json.mimeType }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "application/pdf"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "375b4963-6146-4197-b8e6-e3e24073b9c9",
+      "name": "Is it a PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⚠️ BrightNest: wrong file type\nFile: {{ $json.name.replace(/&/g, '&amp;').replace(/</g, '&lt;') }}\nType: {{ $json.mimeType }}\nThe bot did not read this file. Please upload it as a PDF.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "f57d4823-09e1-4c9e-bbae-2dab4dfd970c",
+      "name": "Alert: Wrong File",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "cachedResultName": "BrightNest Docs",
+          "mode": "id",
+          "value": "YOUR_DRIVE_FOLDER_ID"
+        },
+        "event": "fileUpdated",
+        "options": {}
+      },
+      "id": "39028cfd-96e1-4afe-b835-b357d5bce0be",
+      "name": "Updated File Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -224,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "older-than-2-min",
+              "leftValue": "={{ DateTime.fromISO($json.createdTime) < $now.minus({ minutes: 2 }) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "1af7e858-882c-4178-9f97-f12d108834bb",
+      "name": "Skip Brand-New Files",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.4,
+      "position": [
+        0,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "8044ff37-1880-47b3-8f73-efbe5e0881af",
+      "name": "Read PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "enough-text",
+              "leftValue": "={{ ($json.text || '').trim().length }}",
+              "operator": {
+                "operation": "gte",
+                "type": "number"
+              },
+              "rightValue": 50
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a3aee2b5-46d5-464c-92ea-cf81b7201990",
+      "name": "Has Readable Text?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=⚠️ BrightNest: no readable text in this PDF\nFile: {{ $('Download PDF').item.json.name.replace(/&/g, '&amp;').replace(/</g, '&lt;') }}\nIt may be a scan or a photo. The bot did not save it. If an older version was saved before, it is still in use.\nPlease upload a PDF with real text.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "5c369ba4-a542-47ed-ae75-72147d4cc00b",
+      "name": "Alert: No Text in PDF",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.pinecone.io/indexes/brightnest-docs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "pineconeApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Pinecone-Api-Version",
+              "value": "2025-10"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2a9f4d46-71d2-403b-a9a8-6b742ac2046b",
+      "name": "Get Index Address",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://{{ $json.host }}/vectors/delete",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "pineconeApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Pinecone-Api-Version",
+              "value": "2025-10"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ namespace: 'brightnest', filter: { file_name: { $eq: $('Download PDF').item.json.name } } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "29660e98-7d53-4c4a-8af8-8aef971d0cb1",
+      "name": "Delete Old Pieces",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// 200 = old pieces removed (or there were none)\n// 404 = the namespace does not exist yet, normal for the very first file\nconst status = $json.statusCode;\nif (status !== 200 && status !== 404) {\n  throw new Error('Pinecone could not delete the old pieces (status ' + status + '): ' + JSON.stringify($json.body));\n}\n\nconst file = $('Download PDF').item.json;\nreturn {\n  json: {\n    file_name: file.name,\n    file_id: file.id,\n    text: $('Read PDF Text').item.json.text,\n  },\n};"
+      },
+      "id": "e2ebce29-90d9-494b-a71c-b2d2a3943c3d",
+      "name": "Prepare Document",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ]
+    },
+    {
+      "id": "d19753f3-d801-4a65-aa15-5076ffab5c91",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        -208
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 1. A PDF lands in Google Drive\nNew and updated files both start this workflow. It checks the folder every minute.",
+        "height": 736,
+        "width": 432
+      }
+    },
+    {
+      "id": "352eea78-7b56-45e3-afb9-565227abc7df",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        168,
+        -208
+      ],
+      "parameters": {
+        "color": 1,
+        "content": "## 2. Check the file\nIs it a PDF? Does it have real text? If not, the team gets a Telegram alert and the bot does not learn from it.",
+        "height": 736,
+        "width": 880
+      }
+    },
+    {
+      "id": "55024e28-5964-4fef-b564-adbc5ca54d75",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1064,
+        -208
+      ],
+      "parameters": {
+        "color": 2,
+        "content": "## 3. Remove the old version\nOld pieces of the same file are deleted, so the bot never mixes old and new prices.",
+        "height": 736,
+        "width": 432
+      }
+    },
+    {
+      "id": "70608561-a39e-40fa-be00-bfca5484d4b8",
+      "name": "Note 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1512,
+        -208
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 4. Teach the bot\nThe text is cut into small pieces, turned into numbers by Gemini, and saved in Pinecone, ready to search.",
+        "height": 736,
+        "width": 872
+      }
+    }
+  ],
+  "connections": {
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Save to Pinecone",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Save to Pinecone",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Is it a PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it a PDF?": {
+      "main": [
+        [
+          {
+            "node": "Download PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: Wrong File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Updated File Trigger": {
+      "main": [
+        [
+          {
+            "node": "Skip Brand-New Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip Brand-New Files": {
+      "main": [
+        [
+          {
+            "node": "Is it a PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download PDF": {
+      "main": [
+        [
+          {
+            "node": "Read PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Has Readable Text?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Readable Text?": {
+      "main": [
+        [
+          {
+            "node": "Get Index Address",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: No Text in PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Index Address": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Pieces",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Old Pieces": {
+      "main": [
+        [
+          {
+            "node": "Prepare Document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Document": {
+      "main": [
+        [
+          {
+            "node": "Save to Pinecone",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

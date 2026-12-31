@@ -1,0 +1,223 @@
+{
+  "name": "BrightNest – Chat Log",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "session_id"
+            },
+            {
+              "name": "question"
+            },
+            {
+              "name": "answer"
+            },
+            {
+              "name": "kind"
+            }
+          ]
+        }
+      },
+      "id": "99545d5c-0e2b-4d51-b536-16ab71317b4b",
+      "name": "When Called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst OURS = /512[-.\\s]?555[-.\\s]?0142/;\n\n// Hide customer emails and phone numbers. HubSpot already has them.\nconst hide = (t) => String(t ?? '')\n  .replace(/[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+/g, (m) => /@brightnest\\.example$/i.test(m) ? m : '[email]')\n  .replace(/(?:\\+?\\d{1,3}[-.\\s]?)?\\(?\\d{3}\\)?[-.\\s]?\\d{3}[-.\\s]?\\d{4}\\b/g, (m) => OURS.test(m) ? m : '[phone]')\n  .trim().slice(0, 5000);\n\nconst reply = String(j.answer ?? '');\nconst sourceLine = /^[ \\t*_]*sources?[ \\t*_]*:[ \\t*_]*(.+)$/gim;\nconst sources = [...reply.matchAll(sourceLine)].map((m) => m[1].replace(/[*_]+/g, '').trim());\nconst unknown = /\\b(?:I|we)(?: \\w+)? (?:do not|don['’]t) (?:\\w+ )?have\\b[^.?!\\n]{0,60}\\b(?:information|info|details?|answer)\\b|\\bI (?:do not|don['’]t) know\\b|\\b(?:I|we) (?:could not|couldn['’]t) find\\b/i.test(reply);\n\nlet answered = 'Other';                              // greetings, bookings, changes\nif (j.kind === 'emergency') answered = 'Emergency';\nelse if (j.kind === 'error') answered = 'Error';     // the AI failed, backup reply was sent\nelse if (unknown && sources.length) answered = 'Partly';\nelse if (unknown) answered = 'No';\nelse if (sources.length) answered = 'Yes';\nelse if (/\\b(?:can only|cannot|can['’]t|unable to) (?:help|assist)\\b/i.test(reply)) answered = 'Off topic';\n\nreturn [{ json: {\n  'Time': $now.setZone('America/Chicago').toFormat('yyyy-MM-dd HH:mm:ss'),\n  'Session': String(j.session_id ?? ''),\n  'Question': hide(j.question),\n  'Answer': hide(reply.replace(sourceLine, '')),\n  'Answered?': answered,\n  'Source': sources.join(', '),\n} }];\n"
+      },
+      "id": "3f472025-4e14-4c75-9e36-32eb3eb0dee0",
+      "name": "Prepare Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "BrightNest – Chat Log"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Time",
+              "displayName": "Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Session",
+              "displayName": "Session",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Question",
+              "displayName": "Question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Answer",
+              "displayName": "Answer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Answered?",
+              "displayName": "Answered?",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "6617327e-1454-489a-ad91-2cd51cab3a11",
+      "name": "Add to Chat Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "5ec4149c-4c8f-4396-a3fc-e76e4f86a4a6",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -56,
+        -208
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "### 1. Question and answer\nSent by the chat.",
+        "height": 368,
+        "width": 208
+      }
+    },
+    {
+      "id": "99667597-a9cb-48c6-8245-69eec7322a47",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        168,
+        -208
+      ],
+      "parameters": {
+        "color": 1,
+        "content": "### 2. Protect and label\nHides emails and phones. Marks what the bot could not answer.",
+        "height": 368,
+        "width": 208
+      }
+    },
+    {
+      "id": "d2b72f95-1c9d-4186-9a6e-63b29b9c5cfb",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        392,
+        -208
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "### 3. Save the row\nThe owner sees what is missing from the documents.",
+        "height": 368,
+        "width": 208
+      }
+    }
+  ],
+  "connections": {
+    "When Called": {
+      "main": [
+        [
+          {
+            "node": "Prepare Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Row": {
+      "main": [
+        [
+          {
+            "node": "Add to Chat Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

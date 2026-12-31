@@ -1,0 +1,74 @@
+{
+  "name": "BrightNest – Error Alert",
+  "nodes": [
+    {
+      "id": "d1f61ad0-285b-47c3-a166-f66470ecf23c",
+      "name": "When a Workflow Fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "83cc0a55-cabd-4529-91d3-29a04a8d7a93",
+      "name": "Send Error to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "=🛑 <b>BrightNest: a workflow failed</b>\nWorkflow: {{ String($json.workflow?.name ?? 'Unknown').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nStep: {{ String($json.execution?.lastNodeExecuted ?? $json.trigger?.error?.node?.name ?? 'Trigger').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nError: {{ String($json.execution?.error?.message ?? $json.trigger?.error?.message ?? 'No details').slice(0, 600).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nAustin time: {{ $now.setZone('America/Chicago').toFormat('cccc, h:mm a') }}{{ $json.execution?.url ? '\\n\\n<a href=\"' + $json.execution.url + '\">Open this run in n8n</a>' : '' }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "5276c017-5c68-491a-ab0e-fd9d412ed2c2",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -56,
+        -176
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## Smoke alarm\nWhen a workflow breaks, Telegram shows which one, which step and why.",
+        "height": 336,
+        "width": 432
+      }
+    }
+  ],
+  "connections": {
+    "When a Workflow Fails": {
+      "main": [
+        [
+          {
+            "node": "Send Error to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

@@ -1,0 +1,561 @@
+{
+  "name": "BrightNest – Save Lead",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "name"
+            },
+            {
+              "name": "email"
+            },
+            {
+              "name": "phone"
+            },
+            {
+              "name": "need"
+            },
+            {
+              "name": "last_customer_message"
+            },
+            {
+              "name": "session_id"
+            }
+          ]
+        }
+      },
+      "id": "bc0dcb30-29ae-44b9-83e0-4ac92cbc6b26",
+      "name": "When Called by the Chatbot",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst clean = v => String(v ?? '').trim();\n\n// 1. Tidy up what the customer gave us\nconst name = clean(input.name).replace(/\\s+/g, ' ').slice(0, 100);\nconst email = clean(input.email).toLowerCase();\nconst phone = clean(input.phone).slice(0, 40);\nconst need = clean(input.need).replace(/\\s+/g, ' ').slice(0, 500);\nconst said = clean(input.last_customer_message).toLowerCase();\nconst session = clean(input.session_id);\n\nconst stop = (reason, message) => [{ json: { ok: false, reason, message } }];\n\n// 2. Do we have everything?\nconst missing = [];\nif (name.length < 2) missing.push('full name');\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$/.test(email)) missing.push('valid email');\nif (phone.replace(/\\D/g, '').length < 10) missing.push('valid phone number with area code');\nif (need.length < 5) missing.push('what they need');\nif (missing.length) {\n  return stop('missing_info', 'Not sent yet. Ask the customer for: ' + missing.join(', ') + '.');\n}\n\n// 3. Did the customer really say yes?\nconst saidYes = /\\b(yes|yeah|yep|yup|sure|confirm|confirmed|ok|okay|go ahead|send it|please do|correct|sounds good)\\b/.test(said);\nconst hasChange = /\\b(no|not|don'?t|wait|change|instead|actually|but)\\b/.test(said);\nconst looksLikeDetails = /@|\\d{6,}/.test(said);\nif (!saidYes || hasChange || looksLikeDetails) {\n  return stop('needs_confirmation', 'Not sent yet. Show a short summary (name, email, phone, need) and ask: Shall I send this to our team?');\n}\n\n// 4. All good. The key stops the same chat from creating two deals\nconst parts = name.split(' ');\nreturn [{ json: {\n  ok: true,\n  firstname: parts[0],\n  lastname: parts.slice(1).join(' '),\n  name, email, phone, need,\n  lead_key: ['brightnest', session || $execution.id].join('|'),\n} }];"
+      },
+      "id": "ca4fea8a-dc37-4966-8b58-7a16a298c015",
+      "name": "Check Details",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "details-ok",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "42ebb383-dfbb-44ca-a241-ccb61c40e745",
+      "name": "Details OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "ok",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "a2",
+              "name": "reason",
+              "type": "string",
+              "value": "already_sent"
+            },
+            {
+              "id": "a3",
+              "name": "message",
+              "type": "string",
+              "value": "A request from this chat was already sent. Nothing new was saved. If the customer wants to correct their name, email or phone, offer to send a change request to the team. For anything else, they can call 512-555-0142."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d84a3d9-a316-4018-b5bf-f07baf04e70d",
+      "name": "Reply: Already Sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        64
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "ok",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "s2",
+              "name": "reason",
+              "type": "string",
+              "value": "sent"
+            },
+            {
+              "id": "s3",
+              "name": "message",
+              "type": "string",
+              "value": "The request was received and passed to the team. They will contact the customer on the next business day. This is a request, not a confirmed booking."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b22ca15-d89c-4c9c-b1af-947c7628bff2",
+      "name": "Reply: Sent",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1344,
+        -288
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "75e67f19-1fb6-4247-b2de-b2923a2e41dc",
+      "name": "Not Sent Yet",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        672,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "ok",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "f2",
+              "name": "reason",
+              "type": "string",
+              "value": "save_failed"
+            },
+            {
+              "id": "f3",
+              "name": "message",
+              "type": "string",
+              "value": "The request could not be sent because of a technical problem. Apologise and ask the customer to call 512-555-0142 or email service@brightnest.example."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dbe70474-7dac-4250-9095-2a05f0949b58",
+      "name": "Reply: Save Failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1568,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "BrightNest – Team Alert",
+          "mode": "list",
+          "value": "TEAM_ALERT_WORKFLOW_ID"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "text",
+              "id": "text",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "text": "=🆘 <b>BrightNest: lead NOT fully saved in HubSpot</b>\nPlease call this customer and add the request by hand.\n\nName: {{ $('Check Details').first().json.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nPhone: {{ $('Check Details').first().json.phone.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nEmail: {{ $('Check Details').first().json.email.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nNeed: {{ $('Check Details').first().json.need.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\nFailed step: {{ $prevNode.name }}\nError: {{ String($json.error?.message ?? $json.error ?? 'No details').slice(0, 400).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}"
+          }
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "aff8c1d3-7c26-45d4-9faa-2868d44b85e3",
+      "name": "Alert: Save Failed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1344,
+        -96
+      ],
+      "executeOnce": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.lead_key }}",
+        "options": {}
+      },
+      "id": "b02fa085-58c2-463d-a14d-c2c4d11c414b",
+      "name": "Remember This Chat",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -96
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "first-request",
+              "leftValue": "={{ Boolean($json.lead_key) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2484d317-5c74-4530-910c-88437b2e5b22",
+      "name": "First Request?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        -96
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "BrightNest – Save to HubSpot",
+          "mode": "list",
+          "value": "SAVE_TO_HUBSPOT_WORKFLOW_ID"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "name",
+              "id": "name",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "firstname",
+              "id": "firstname",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "lastname",
+              "id": "lastname",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "email",
+              "id": "email",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "phone",
+              "id": "phone",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "need",
+              "id": "need",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "lead_key",
+              "id": "lead_key",
+              "removed": false,
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "email": "={{ $json.email }}",
+            "firstname": "={{ $json.firstname }}",
+            "lastname": "={{ $json.lastname }}",
+            "lead_key": "={{ $json.lead_key }}",
+            "name": "={{ $json.name }}",
+            "need": "={{ $json.need }}",
+            "phone": "={{ $json.phone }}"
+          }
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "id": "89db5cc0-e69b-4608-97cd-34214e966a42",
+      "name": "Save in Background",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1120,
+        -192
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "7a42596e-1089-456e-85b1-14c65e29d6a5",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -56,
+        -480
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 1. Check the request\nAre the name, email, phone and need complete? Did the customer really say yes? Code checks this, so the AI cannot skip it.",
+        "height": 848,
+        "width": 656
+      }
+    },
+    {
+      "id": "3bfc95f0-2f05-4ff6-b347-e8cc20eead77",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        616,
+        -480
+      ],
+      "parameters": {
+        "color": 1,
+        "content": "## 2. One request per chat\nStops the same chat from sending the request twice.",
+        "height": 848,
+        "width": 432
+      }
+    },
+    {
+      "id": "455997d1-32e2-41ad-9b97-2950a8189dbd",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1064,
+        -480
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 3. Reply first, save in the background\nThe customer does not wait for HubSpot. If saving cannot start, the team gets the details on Telegram.",
+        "height": 848,
+        "width": 656
+      }
+    }
+  ],
+  "connections": {
+    "When Called by the Chatbot": {
+      "main": [
+        [
+          {
+            "node": "Check Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Details": {
+      "main": [
+        [
+          {
+            "node": "Details OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Details OK?": {
+      "main": [
+        [
+          {
+            "node": "Remember This Chat",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not Sent Yet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert: Save Failed": {
+      "main": [
+        [
+          {
+            "node": "Reply: Save Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember This Chat": {
+      "main": [
+        [
+          {
+            "node": "First Request?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "First Request?": {
+      "main": [
+        [
+          {
+            "node": "Save in Background",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: Already Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save in Background": {
+      "main": [
+        [
+          {
+            "node": "Reply: Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: Save Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

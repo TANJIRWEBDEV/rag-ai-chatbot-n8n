@@ -1,0 +1,453 @@
+{
+  "name": "BrightNest – Save to HubSpot",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "name"
+            },
+            {
+              "name": "firstname"
+            },
+            {
+              "name": "lastname"
+            },
+            {
+              "name": "email"
+            },
+            {
+              "name": "phone"
+            },
+            {
+              "name": "need"
+            },
+            {
+              "name": "lead_key"
+            }
+          ]
+        }
+      },
+      "id": "7cf9349c-0de6-4e20-902a-5f578838807c",
+      "name": "When Called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "operation": "search",
+        "limit": 2,
+        "filterGroupsUi": {
+          "filterGroupsValues": [
+            {
+              "filtersUi": {
+                "filterValues": [
+                  {
+                    "propertyName": "email|string",
+                    "value": "={{ $('When Called').first().json.email }}"
+                  }
+                ]
+              }
+            },
+            {
+              "filtersUi": {
+                "filterValues": [
+                  {
+                    "propertyName": "last_submission_id|string",
+                    "value": "={{ $('When Called').first().json.lead_key }}"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "properties": [
+            "email",
+            "firstname",
+            "last_submission_id"
+          ]
+        }
+      },
+      "id": "33878401-f907-43f5-a6ee-b156dfee43f0",
+      "name": "Find Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "TEAM_ALERT_WORKFLOW_ID",
+          "cachedResultName": "BrightNest – Team Alert"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "=🆘 <b>BrightNest: lead NOT fully saved in HubSpot</b>\nPlease call this customer and add the request by hand.\n\nName: {{ $('When Called').first().json.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nPhone: {{ $('When Called').first().json.phone.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nEmail: {{ $('When Called').first().json.email.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nNeed: {{ $('When Called').first().json.need.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\nFailed step: {{ $prevNode.name }}\nError: {{ String($json.error?.message ?? $json.error ?? 'No details').slice(0, 400).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "b1bd76f6-7a9e-4a86-9cf2-04f08a4012d5",
+      "name": "Alert: Save Failed",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1120,
+        240
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "same-key",
+              "leftValue": "={{ $('Find Contact').all().some(i => (i.json.properties?.last_submission_id ?? '') === $('When Called').first().json.lead_key) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c14f855c-7f06-4e48-a57b-5ed66c81730f",
+      "name": "Already Saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d7ce745b-8064-4a38-9e44-a3f164f27f97",
+      "name": "Nothing to Do",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        672,
+        -176
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $('When Called').first().json.email }}",
+        "additionalFields": {
+          "firstName": "={{ $json.id ? '' : $('When Called').first().json.firstname }}",
+          "lastName": "={{ $json.id ? '' : $('When Called').first().json.lastname }}",
+          "phoneNumber": "={{ $json.id ? '' : $('When Called').first().json.phone }}"
+        },
+        "options": {}
+      },
+      "id": "3966122c-f085-464c-9faa-e8aca01852f2",
+      "name": "Save Contact",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        16
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "stage": "qualifiedtobuy",
+        "additionalFields": {
+          "associatedVids": "={{ [$json.vid] }}",
+          "closeDate": "={{ $now.plus(30, 'days').toISO() }}",
+          "description": "=Request from the website chat\nNeed: {{ $('When Called').first().json.need }}\nName: {{ $('When Called').first().json.name }}\nEmail: {{ $('When Called').first().json.email }}\nPhone: {{ $('When Called').first().json.phone }}",
+          "dealName": "=BrightNest chat: {{ $('When Called').first().json.name }}",
+          "dealOwner": {
+            "__rl": true,
+            "mode": "id",
+            "value": "YOUR_HUBSPOT_OWNER_ID"
+          },
+          "pipeline": "default"
+        }
+      },
+      "id": "50d2b363-8d18-40dc-9e2a-d991b62cfef8",
+      "name": "Create Deal",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        16
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $('When Called').first().json.email }}",
+        "additionalFields": {
+          "customPropertiesUi": {
+            "customPropertiesValues": [
+              {
+                "property": "last_submission_id",
+                "value": "={{ $('When Called').first().json.lead_key }}"
+              }
+            ]
+          }
+        },
+        "options": {}
+      },
+      "id": "6aa86a1d-610b-4e26-be3c-1b3cc687674c",
+      "name": "Mark as Sent",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        16
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "TEAM_ALERT_WORKFLOW_ID",
+          "cachedResultName": "BrightNest – Team Alert"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "text": "=🔥 <b>BrightNest: new request from the chat</b>\nName: {{ $('When Called').first().json.name.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nPhone: {{ $('When Called').first().json.phone.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nEmail: {{ $('When Called').first().json.email.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\nNeed: {{ $('When Called').first().json.need.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}\n\n<a href=\"https://app.hubspot.com/contacts/YOUR_HUBSPOT_PORTAL_ID/record/0-1/{{ $('Save Contact').first().json.vid }}\">Open contact</a> | <a href=\"https://app.hubspot.com/contacts/YOUR_HUBSPOT_PORTAL_ID/record/0-3/{{ $('Create Deal').first().json.dealId }}\">Open deal</a>"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "2b91eb1b-22ce-461f-9e69-7993c5ac03bb",
+      "name": "Alert: New Lead",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.4,
+      "position": [
+        1344,
+        16
+      ]
+    },
+    {
+      "id": "45080d84-5dfe-43d0-b9d1-4462815fc6c8",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -56,
+        -368
+      ],
+      "parameters": {
+        "color": 5,
+        "content": "## 1. Look for the customer\nSearches HubSpot first, so there are no duplicate contacts.",
+        "height": 768,
+        "width": 656
+      }
+    },
+    {
+      "id": "109c6c05-0baa-47e0-ba2e-89fd04b295f3",
+      "name": "Note 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        616,
+        -368
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 2. Save the contact and the deal\nIf any step fails, the customer's details go to Telegram, so the team can still follow up.",
+        "height": 768,
+        "width": 656
+      }
+    },
+    {
+      "id": "fdfbe151-83b5-4bb2-9a58-c6b1e623d625",
+      "name": "Note 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1288,
+        -368
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## 3. Tell the team\nTelegram message with links to HubSpot.",
+        "height": 768,
+        "width": 240
+      }
+    }
+  ],
+  "connections": {
+    "When Called": {
+      "main": [
+        [
+          {
+            "node": "Find Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Contact": {
+      "main": [
+        [
+          {
+            "node": "Already Saved?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: Save Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already Saved?": {
+      "main": [
+        [
+          {
+            "node": "Nothing to Do",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Contact": {
+      "main": [
+        [
+          {
+            "node": "Create Deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: Save Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Deal": {
+      "main": [
+        [
+          {
+            "node": "Mark as Sent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert: Save Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Sent": {
+      "main": [
+        [
+          {
+            "node": "Alert: New Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}
