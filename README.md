@@ -153,8 +153,6 @@ You need n8n, a Google account, a Gemini API key, a Pinecone account, a HubSpot 
 
 ## About
 
-BrightNest Heating & Air is a demo company made for this build. The documents, phone numbers and emails in this repo are made up.
-
 Designed and built by Tanjir I., Framer Expert and n8n automation developer.
 
 [Case study](https://contra.com/p/vLkN2vA6-rag-ai-chatbot-with-crm-or-n8n-ai-agent-pinecone-hub-spot-mcp) · [Website](https://tanjir-i.framer.website/) · [Contra](https://contra.com/tanjir_islam_e2rkus05) · [LinkedIn](https://www.linkedin.com/in/tanjir-i-5ab6b6373/)
